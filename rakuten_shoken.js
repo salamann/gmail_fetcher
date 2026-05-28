@@ -15,6 +15,47 @@ function importAllMails() {
   importMonexTradeNoticeMails();
 }
 
+function getOrCreateSheet(ss, sheetName, headers) {
+  let sheet = ss.getSheetByName(sheetName);
+
+  if (!sheet) {
+    sheet = ss.insertSheet(sheetName);
+    sheet.appendRow(headers);
+  }
+
+  return sheet;
+}
+
+function getExistingMessageIdSet(sheet) {
+  if (sheet.getLastRow() <= 1) {
+    return new Set();
+  }
+
+  const existingIds = sheet
+    .getRange(2, 1, sheet.getLastRow() - 1, 1)
+    .getValues()
+    .flat();
+
+  return new Set(existingIds);
+}
+
+function forEachNewMessage(query, existingSet, callback) {
+  const threads = GmailApp.search(query, 0, 100);
+
+  threads.forEach(thread => {
+    thread.getMessages().forEach(message => {
+      const messageId = message.getId();
+
+      if (existingSet.has(messageId)) {
+        return;
+      }
+
+      callback(message, messageId);
+      existingSet.add(messageId);
+    });
+  });
+}
+
 function importRakutenFundSellMails() {
 
   const sheetName = 'rakuten_fund';
@@ -22,114 +63,74 @@ function importRakutenFundSellMails() {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  let sheet = ss.getSheetByName(sheetName);
+  const sheet = getOrCreateSheet(ss, sheetName, [
+    'messageId',
+    '種別',
+    '商品名',
+    '口座区分',
+    '金額',
+    '受渡日',
+    '注文日',
+    '取得日時'
+  ]);
 
-  if (!sheet) {
-    sheet = ss.insertSheet(sheetName);
+  const existingSet = getExistingMessageIdSet(sheet);
+
+  forEachNewMessage(query, existingSet, (message, messageId) => {
+    const body = message.getPlainBody();
+
+    const productMatch =
+      body.match(/\n\s*([^\n]+?)\s*\n\s*口座区分/);
+
+    const accountMatch =
+      body.match(/口座区分\s+([^\n]+)/);
+
+    const amountMatch =
+      body.match(/受渡金額\s+([^\n]+)/);
+
+    const deliveryDateMatch =
+      body.match(/受渡日\s+([^\n]+)/);
+
+    const orderDateMatch =
+      body.match(/注文日\s+([^\n]+)/);
+
+    const product =
+      productMatch ? productMatch[1].trim() : '';
+
+    const account =
+      accountMatch ? accountMatch[1].trim() : '';
+
+    const amountText =
+      amountMatch ? amountMatch[1].trim() : '';
+
+    const deliveryDateText =
+      deliveryDateMatch ? deliveryDateMatch[1].trim() : '';
+
+    const orderDateText =
+      orderDateMatch ? orderDateMatch[1].trim() : '';
+
+    const amount = Number(
+      amountText
+        .replace(/,/g, '')
+        .replace(/円/g, '')
+    );
+
+    const deliveryDate = parseJapaneseDate(deliveryDateText);
+    const orderDate = parseJapaneseDate(orderDateText);
 
     sheet.appendRow([
-      'messageId',
-      '種別',
-      '商品名',
-      '口座区分',
-      '金額',
-      '受渡日',
-      '注文日',
-      '取得日時'
+      messageId,
+      'SELL',
+      product,
+      account,
+      amount,
+      deliveryDate,
+      orderDate,
+      new Date()
     ]);
-  }
-
-  // 既存messageId取得
-  let existingIds = [];
-
-  if (sheet.getLastRow() > 1) {
-    existingIds = sheet
-      .getRange(2, 1, sheet.getLastRow() - 1, 1)
-      .getValues()
-      .flat();
-  }
-
-  const existingSet = new Set(existingIds);
-
-  const threads = GmailApp.search(query, 0, 100);
-
-  threads.forEach(thread => {
-
-    const messages = thread.getMessages();
-
-    messages.forEach(message => {
-
-      const messageId = message.getId();
-
-      // 重複防止
-      if (existingSet.has(messageId)) {
-        return;
-      }
-
-      const body = message.getPlainBody();
-
-      // 商品名
-      const productMatch =
-        body.match(/\n\s*([^\n]+?)\s*\n\s*口座区分/);
-
-      // 各項目
-      const accountMatch =
-        body.match(/口座区分\s+([^\n]+)/);
-
-      const amountMatch =
-        body.match(/受渡金額\s+([^\n]+)/);
-
-      const deliveryDateMatch =
-        body.match(/受渡日\s+([^\n]+)/);
-
-      const orderDateMatch =
-        body.match(/注文日\s+([^\n]+)/);
-
-      const product =
-        productMatch ? productMatch[1].trim() : '';
-
-      const account =
-        accountMatch ? accountMatch[1].trim() : '';
-
-      const amountText =
-        amountMatch ? amountMatch[1].trim() : '';
-
-      const deliveryDateText =
-        deliveryDateMatch ? deliveryDateMatch[1].trim() : '';
-
-      const orderDateText =
-        orderDateMatch ? orderDateMatch[1].trim() : '';
-
-      // 金額を数値化
-      const amount = Number(
-        amountText
-          .replace(/,/g, '')
-          .replace(/円/g, '')
-      );
-
-      // Date型変換
-      const deliveryDate = parseJapaneseDate(deliveryDateText);
-      const orderDate = parseJapaneseDate(orderDateText);
-
-      sheet.appendRow([
-        messageId,
-        'SELL',
-        product,
-        account,
-        amount,
-        deliveryDate,
-        orderDate,
-        new Date()
-      ]);
-
-      existingSet.add(messageId);
-    });
   });
 
-  // 日付フォーマット
   sheet.getRange('E:F').setNumberFormat('yyyy-mm-dd');
-
-  // 金額フォーマット
   sheet.getRange('D:D').setNumberFormat('#,##0');
 }
 
@@ -163,96 +164,53 @@ function importRakutenBondInterestMails() {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  let sheet = ss.getSheetByName(sheetName);
+  const sheet = getOrCreateSheet(ss, sheetName, [
+    'messageId',
+    '銘柄',
+    '入金日',
+    '入金額',
+    '入金先',
+    '取得日時'
+  ]);
 
-  if (!sheet) {
+  const existingSet = getExistingMessageIdSet(sheet);
 
-    sheet = ss.insertSheet(sheetName);
+  forEachNewMessage(query, existingSet, (message, messageId) => {
+    const body = message.getPlainBody();
 
-    sheet.appendRow([
-      'messageId',
-      '銘柄',
-      '入金日',
-      '入金額',
-      '入金先',
-      '取得日時'
-    ]);
-  }
+    const regex =
+      /([^\n]+?)\s+入金日\s+([^\n]+)\s+入金額\s+([^\n]+)\s+入金先\s+([^\n]+)/gs;
 
-  let existingIds = [];
+    const matches = [...body.matchAll(regex)];
 
-  if (sheet.getLastRow() > 1) {
+    matches.forEach(match => {
+      const product = match[1].trim();
+      const paymentDateText = match[2].trim();
+      const amountText = match[3].trim();
+      const destination = match[4].trim();
 
-    existingIds = sheet
-      .getRange(2, 1, sheet.getLastRow() - 1, 1)
-      .getValues()
-      .flat();
-  }
+      const paymentDate = parseMonthDay(paymentDateText);
 
-  const existingSet = new Set(existingIds);
+      const amount = Number(
+        amountText
+          .replace(/,/g, '')
+          .replace(/円/g, '')
+      );
 
-  const threads = GmailApp.search(query, 0, 100);
-
-  threads.forEach(thread => {
-
-    thread.getMessages().forEach(message => {
-
-      const messageId = message.getId();
-
-      // 同じメールはスキップ
-      if (existingSet.has(messageId)) {
-        return;
-      }
-
-      const body = message.getPlainBody();
-
-      // 複数件抽出
-      const regex =
-        /([^\n]+?)\s+入金日\s+([^\n]+)\s+入金額\s+([^\n]+)\s+入金先\s+([^\n]+)/gs;
-
-      const matches = [...body.matchAll(regex)];
-
-      matches.forEach(match => {
-
-        const product = match[1].trim();
-
-        const paymentDateText = match[2].trim();
-
-        const amountText = match[3].trim();
-
-        const destination = match[4].trim();
-
-        // 04月15日 → Date
-        const paymentDate = parseMonthDay(paymentDateText);
-
-        // 4,224円 → 4224
-        const amount = Number(
-          amountText
-            .replace(/,/g, '')
-            .replace(/円/g, '')
-        );
-
-        sheet.appendRow([
-          messageId,
-          product,
-          paymentDate,
-          amount,
-          destination,
-          new Date()
-        ]);
-      });
-
-      existingSet.add(messageId);
+      sheet.appendRow([
+        messageId,
+        product,
+        paymentDate,
+        amount,
+        destination,
+        new Date()
+      ]);
     });
   });
 
-  sheet.getRange('C:C')
-    .setNumberFormat('yyyy-mm-dd');
-
-  sheet.getRange('D:D')
-    .setNumberFormat('#,##0');
+  sheet.getRange('C:C').setNumberFormat('yyyy-mm-dd');
+  sheet.getRange('D:D').setNumberFormat('#,##0');
 }
-
 
 /**
  * 04月15日 → Date型
