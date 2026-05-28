@@ -244,103 +244,69 @@ function importRakutenFundPurchaseMails() {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  let sheet = ss.getSheetByName(sheetName);
+  const sheet = getOrCreateSheet(ss, sheetName, [
+    'messageId',
+    '種別',
+    '商品名',
+    '口座区分',
+    '金額',
+    '受渡日',
+    '注文日',
+    '取得日時'
+  ]);
 
-  if (!sheet) {
+  const existingSet = getExistingMessageIdSet(sheet);
 
-    sheet = ss.insertSheet(sheetName);
+  forEachNewMessage(query, existingSet, (message, messageId) => {
+    const body = message.getPlainBody();
+
+    const productMatch =
+      body.match(/\n\s*([^\n]+?)\s*\n\s*口座区分/);
+
+    const accountMatch =
+      body.match(/口座区分\s+([^\n]+)/);
+
+    const amountMatch =
+      body.match(/購入金額\s+([^\n]+)/);
+
+    const orderDateMatch =
+      body.match(/注文日\s+([^\n]+)/);
+
+    const product =
+      productMatch ? productMatch[1].trim() : '';
+
+    const account =
+      accountMatch ? accountMatch[1].trim() : '';
+
+    const amountText =
+      amountMatch ? amountMatch[1].trim() : '';
+
+    const orderDateText =
+      orderDateMatch ? orderDateMatch[1].trim() : '';
+
+    const amount = Number(
+      amountText
+        .replace(/,/g, '')
+        .replace(/円/g, '')
+    );
+
+    const orderDate =
+      parseJapaneseDate(orderDateText);
 
     sheet.appendRow([
-      'messageId',
-      '種別',
-      '商品名',
-      '口座区分',
-      '金額',
-      '受渡日',
-      '注文日',
-      '取得日時'
+      messageId,
+      'BUY',
+      product,
+      account,
+      amount,
+      '', // 受渡日なし
+      orderDate,
+      new Date()
     ]);
-  }
-
-  let existingIds = [];
-
-  if (sheet.getLastRow() > 1) {
-
-    existingIds = sheet
-      .getRange(2, 1, sheet.getLastRow() - 1, 1)
-      .getValues()
-      .flat();
-  }
-
-  const existingSet = new Set(existingIds);
-
-  const threads = GmailApp.search(query, 0, 100);
-
-  threads.forEach(thread => {
-
-    thread.getMessages().forEach(message => {
-
-      const messageId = message.getId();
-
-      if (existingSet.has(messageId)) {
-        return;
-      }
-
-      const body = message.getPlainBody();
-
-      const productMatch =
-        body.match(/\n\s*([^\n]+?)\s*\n\s*口座区分/);
-
-      const accountMatch =
-        body.match(/口座区分\s+([^\n]+)/);
-
-      const amountMatch =
-        body.match(/購入金額\s+([^\n]+)/);
-
-      const orderDateMatch =
-        body.match(/注文日\s+([^\n]+)/);
-
-      const product =
-        productMatch ? productMatch[1].trim() : '';
-
-      const account =
-        accountMatch ? accountMatch[1].trim() : '';
-
-      const amountText =
-        amountMatch ? amountMatch[1].trim() : '';
-
-      const orderDateText =
-        orderDateMatch ? orderDateMatch[1].trim() : '';
-
-      const amount = Number(
-        amountText
-          .replace(/,/g, '')
-          .replace(/円/g, '')
-      );
-
-      const orderDate =
-        parseJapaneseDate(orderDateText);
-
-      sheet.appendRow([
-        messageId,
-        'BUY',
-        product,
-        account,
-        amount,
-        '', // 受渡日なし
-        orderDate,
-        new Date()
-      ]);
-
-      existingSet.add(messageId);
-    });
   });
 
-  sheet.getRange('F:G')
-    .setNumberFormat('yyyy-mm-dd');
-
-  sheet.getRange('E:E')
-    .setNumberFormat('#,##0');
+  sheet.getRange('F:G').setNumberFormat('yyyy-mm-dd');
+  sheet.getRange('E:E').setNumberFormat('#,##0');
 }
 
 
@@ -353,119 +319,75 @@ function importOctopusEnergyMails() {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  let sheet = ss.getSheetByName(sheetName);
+  const sheet = getOrCreateSheet(ss, sheetName, [
+    'messageId',
+    'お客さま番号',
+    '検針開始',
+    '検針終了',
+    '使用量(kWh)',
+    '請求額',
+    'カード立替日',
+    '取得日時'
+  ]);
 
-  if (!sheet) {
+  const existingSet = getExistingMessageIdSet(sheet);
 
-    sheet = ss.insertSheet(sheetName);
+  forEachNewMessage(query, existingSet, (message, messageId) => {
+    const body = message.getPlainBody();
+
+    const customerMatch =
+      body.match(/お客さま番号[\s\S]*?([A-Z]-[A-Z0-9]+)/);
+
+    const periodMatch =
+      body.match(/(\d{4}\/\d{2}\/\d{2})\s*~\s*(\d{4}\/\d{2}\/\d{2})/);
+
+    const usageMatch =
+      body.match(/([\d.]+)kWh/);
+
+    const amountMatch =
+      body.match(/今回のご請求金額合計[\s\S]*?([\d,]+)円/);
+
+    const cardDateMatch =
+      body.match(/カード立替日\s*:\s*(\d{4}\/\d{2}\/\d{2})/);
+
+    const customerNo =
+      customerMatch ? customerMatch[1] : '';
+
+    const startDate =
+      periodMatch ? parseSlashDate(periodMatch[1]) : '';
+
+    const endDate =
+      periodMatch ? parseSlashDate(periodMatch[2]) : '';
+
+    const usage =
+      usageMatch ? Number(usageMatch[1]) : '';
+
+    const amount =
+      amountMatch
+        ? Number(amountMatch[1].replace(/,/g, ''))
+        : '';
+
+    const cardDate =
+      cardDateMatch
+        ? parseSlashDate(cardDateMatch[1])
+        : '';
 
     sheet.appendRow([
-      'messageId',
-      'お客さま番号',
-      '検針開始',
-      '検針終了',
-      '使用量(kWh)',
-      '請求額',
-      'カード立替日',
-      '取得日時'
+      messageId,
+      customerNo,
+      startDate,
+      endDate,
+      usage,
+      amount,
+      cardDate,
+      new Date()
     ]);
-  }
-
-  let existingIds = [];
-
-  if (sheet.getLastRow() > 1) {
-
-    existingIds = sheet
-      .getRange(2, 1, sheet.getLastRow() - 1, 1)
-      .getValues()
-      .flat();
-  }
-
-  const existingSet = new Set(existingIds);
-
-  const threads = GmailApp.search(query, 0, 100);
-
-  threads.forEach(thread => {
-
-    thread.getMessages().forEach(message => {
-
-      const messageId = message.getId();
-
-      if (existingSet.has(messageId)) {
-        return;
-      }
-
-      const body = message.getPlainBody();
-
-      // お客さま番号
-      const customerMatch =
-        body.match(/お客さま番号[\s\S]*?([A-Z]-[A-Z0-9]+)/);
-
-
-      // 検針期間
-      const periodMatch =
-        body.match(/(\d{4}\/\d{2}\/\d{2})\s*~\s*(\d{4}\/\d{2}\/\d{2})/);
-
-      // 使用量
-      const usageMatch =
-        body.match(/([\d.]+)kWh/);
-
-      // 請求額
-      const amountMatch =
-        body.match(/今回のご請求金額合計[\s\S]*?([\d,]+)円/);
-
-      // カード立替日
-      const cardDateMatch =
-        body.match(/カード立替日\s*:\s*(\d{4}\/\d{2}\/\d{2})/);
-
-      const customerNo =
-        customerMatch ? customerMatch[1] : '';
-
-      const startDate =
-        periodMatch ? parseSlashDate(periodMatch[1]) : '';
-
-      const endDate =
-        periodMatch ? parseSlashDate(periodMatch[2]) : '';
-
-      const usage =
-        usageMatch ? Number(usageMatch[1]) : '';
-
-      const amount =
-        amountMatch
-          ? Number(amountMatch[1].replace(/,/g, ''))
-          : '';
-
-      const cardDate =
-        cardDateMatch
-          ? parseSlashDate(cardDateMatch[1])
-          : '';
-
-      sheet.appendRow([
-        messageId,
-        customerNo,
-        startDate,
-        endDate,
-        usage,
-        amount,
-        cardDate,
-        new Date()
-      ]);
-
-      existingSet.add(messageId);
-    });
   });
 
-  sheet.getRange('C:D')
-    .setNumberFormat('yyyy-mm-dd');
-
-  sheet.getRange('G:G')
-    .setNumberFormat('yyyy-mm-dd');
-
-  sheet.getRange('F:F')
-    .setNumberFormat('#,##0');
-
-  sheet.getRange('E:E')
-    .setNumberFormat('0.00');
+  sheet.getRange('C:D').setNumberFormat('yyyy-mm-dd');
+  sheet.getRange('G:G').setNumberFormat('yyyy-mm-dd');
+  sheet.getRange('F:F').setNumberFormat('#,##0');
+  sheet.getRange('E:E').setNumberFormat('0.00');
 }
 
 
@@ -498,110 +420,74 @@ function importPontaPointMails() {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  let sheet = ss.getSheetByName(sheetName);
+  const sheet = getOrCreateSheet(ss, sheetName, [
+    'messageId',
+    '基準日',
+    'Pontaポイント',
+    'リクルートポイント',
+    '期間限定ポイント',
+    'ポイント合計',
+    '取得日時'
+  ]);
 
-  if (!sheet) {
+  const existingSet = getExistingMessageIdSet(sheet);
 
-    sheet = ss.insertSheet(sheetName);
+  forEachNewMessage(query, existingSet, (message, messageId) => {
+    const body = message.getPlainBody();
+
+    const dateMatch =
+      body.match(/(\d{4}年\d{2}月\d{2}日)時点/);
+
+    const totalMatch =
+      body.match(/ポイント合計\s*([\d,]+)P/);
+
+    const pontaMatch =
+      body.match(/Pontaポイント\s*([\d,]+)P/);
+
+    const recruitMatch =
+      body.match(/リクルートポイント\s*([\d,]+)P/);
+
+    const limitedMatch =
+      body.match(/期間限定ポイント合計\s*([\d,]+)P/);
+
+    const baseDate =
+      dateMatch
+        ? parseJapaneseDate(dateMatch[1])
+        : '';
+
+    const totalPoints =
+      totalMatch
+        ? Number(totalMatch[1].replace(/,/g, ''))
+        : '';
+
+    const pontaPoints =
+      pontaMatch
+        ? Number(pontaMatch[1].replace(/,/g, ''))
+        : '';
+
+    const recruitPoints =
+      recruitMatch
+        ? Number(recruitMatch[1].replace(/,/g, ''))
+        : '';
+
+    const limitedPoints =
+      limitedMatch
+        ? Number(limitedMatch[1].replace(/,/g, ''))
+        : '';
 
     sheet.appendRow([
-      'messageId',
-      '基準日',
-      'Pontaポイント',
-      'リクルートポイント',
-      '期間限定ポイント',
-      'ポイント合計',
-      '取得日時'
+      messageId,
+      baseDate,
+      pontaPoints,
+      recruitPoints,
+      limitedPoints,
+      totalPoints,
+      new Date()
     ]);
-  }
-
-  let existingIds = [];
-
-  if (sheet.getLastRow() > 1) {
-
-    existingIds = sheet
-      .getRange(2, 1, sheet.getLastRow() - 1, 1)
-      .getValues()
-      .flat();
-  }
-
-  const existingSet = new Set(existingIds);
-
-  const threads = GmailApp.search(query, 0, 100);
-
-  threads.forEach(thread => {
-
-    thread.getMessages().forEach(message => {
-
-      const messageId = message.getId();
-
-      if (existingSet.has(messageId)) {
-        return;
-      }
-
-      const body = message.getPlainBody();
-
-      // 日付
-      const dateMatch =
-        body.match(/(\d{4}年\d{2}月\d{2}日)時点/);
-
-      // ポイント
-      const totalMatch =
-        body.match(/ポイント合計\s*([\d,]+)P/);
-
-      const pontaMatch =
-        body.match(/Pontaポイント\s*([\d,]+)P/);
-
-      const recruitMatch =
-        body.match(/リクルートポイント\s*([\d,]+)P/);
-
-      const limitedMatch =
-        body.match(/期間限定ポイント合計\s*([\d,]+)P/);
-
-      const baseDate =
-        dateMatch
-          ? parseJapaneseDate(dateMatch[1])
-          : '';
-
-      const totalPoints =
-        totalMatch
-          ? Number(totalMatch[1].replace(/,/g, ''))
-          : '';
-
-      const pontaPoints =
-        pontaMatch
-          ? Number(pontaMatch[1].replace(/,/g, ''))
-          : '';
-
-      const recruitPoints =
-        recruitMatch
-          ? Number(recruitMatch[1].replace(/,/g, ''))
-          : '';
-
-      const limitedPoints =
-        limitedMatch
-          ? Number(limitedMatch[1].replace(/,/g, ''))
-          : '';
-
-      sheet.appendRow([
-        messageId,
-        baseDate,
-        pontaPoints,
-        recruitPoints,
-        limitedPoints,
-        totalPoints,
-        new Date()
-      ]);
-
-      existingSet.add(messageId);
-    });
   });
 
-  sheet.getRange('B:B')
-    .setNumberFormat('yyyy-mm-dd');
-
-  sheet.getRange('C:F')
-    .setNumberFormat('#,##0');
+  sheet.getRange('B:B').setNumberFormat('yyyy-mm-dd');
+  sheet.getRange('C:F').setNumberFormat('#,##0');
 }
 
 
@@ -616,45 +502,18 @@ function importRakutenCashChargeMails() {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  let sheet = ss.getSheetByName(sheetName);
+  const sheet = getOrCreateSheet(ss, sheetName, [
+    'messageId',
+    '種別',
+    '取引日時',
+    '内容',
+    '金額',
+    '取得日時'
+  ]);
 
-  if (!sheet) {
+  const existingSet = getExistingMessageIdSet(sheet);
 
-    sheet = ss.insertSheet(sheetName);
-
-    sheet.appendRow([
-      'messageId',
-      '種別',
-      '取引日時',
-      '内容',
-      '金額',
-      '取得日時'
-    ]);
-  }
-
-  let existingIds = [];
-
-  if (sheet.getLastRow() > 1) {
-
-    existingIds = sheet
-      .getRange(2, 1, sheet.getLastRow() - 1, 1)
-      .getValues()
-      .flat();
-  }
-
-  const existingSet = new Set(existingIds);
-
-  const threads = GmailApp.search(query, 0, 100);
-
-  threads.forEach(thread => {
-
-    thread.getMessages().forEach(message => {
-
-      const messageId = message.getId();
-
-      if (existingSet.has(messageId)) {
-        return;
-      }
+  forEachNewMessage(query, existingSet, (message, messageId) => {
 
       const body = message.getPlainBody();
 
@@ -693,9 +552,6 @@ function importRakutenCashChargeMails() {
         amount,
         new Date()
       ]);
-
-      existingSet.add(messageId);
-    });
   });
 
   sheet.getRange('C:C')
@@ -740,113 +596,74 @@ function importDPointMails() {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  let sheet = ss.getSheetByName(sheetName);
+  const sheet = getOrCreateSheet(ss, sheetName, [
+    'messageId',
+    '基準日',
+    '利用可能ポイント',
+    '期間限定ポイント',
+    '今月期限ポイント',
+    'ランク判定ポイント',
+    '取得日時'
+  ]);
 
-  if (!sheet) {
+  const existingSet = getExistingMessageIdSet(sheet);
 
-    sheet = ss.insertSheet(sheetName);
+  forEachNewMessage(query, existingSet, (message, messageId) => {
+    const body = message.getPlainBody();
+
+    const dateMatch =
+      body.match(/※(\d{4}年\d+月\d+日)時点/);
+
+    const availableMatch =
+      body.match(/ご利用可能ポイント[\s\S]*?([\d,]+)pt/);
+
+    const limitedMatch =
+      body.match(/dポイント\(期間･用途限定\)[\s\S]*?([\d,]+)pt/);
+
+    const expireMatch =
+      body.match(/今月期限のポイント（\*）[\s\S]*?([\d,]+)pt/);
+
+    const rankMatch =
+      body.match(/ランク判定ポイント[\s\S]*?([\d,]+)pt/);
+
+    const baseDate =
+      dateMatch
+        ? parseJapaneseDate(dateMatch[1])
+        : '';
+
+    const availablePoints =
+      availableMatch
+        ? Number(availableMatch[1].replace(/,/g, ''))
+        : '';
+
+    const limitedPoints =
+      limitedMatch
+        ? Number(limitedMatch[1].replace(/,/g, ''))
+        : '';
+
+    const expirePoints =
+      expireMatch
+        ? Number(expireMatch[1].replace(/,/g, ''))
+        : '';
+
+    const rankPoints =
+      rankMatch
+        ? Number(rankMatch[1].replace(/,/g, ''))
+        : '';
 
     sheet.appendRow([
-      'messageId',
-      '基準日',
-      '利用可能ポイント',
-      '期間限定ポイント',
-      '今月期限ポイント',
-      'ランク判定ポイント',
-      '取得日時'
+      messageId,
+      baseDate,
+      availablePoints,
+      limitedPoints,
+      expirePoints,
+      rankPoints,
+      new Date()
     ]);
-  }
-
-  let existingIds = [];
-
-  if (sheet.getLastRow() > 1) {
-
-    existingIds = sheet
-      .getRange(2, 1, sheet.getLastRow() - 1, 1)
-      .getValues()
-      .flat();
-  }
-
-  const existingSet = new Set(existingIds);
-
-  const threads = GmailApp.search(query, 0, 100);
-
-  threads.forEach(thread => {
-
-    thread.getMessages().forEach(message => {
-
-      const messageId = message.getId();
-
-      if (existingSet.has(messageId)) {
-        return;
-      }
-
-      const body = message.getPlainBody();
-
-      // 基準日
-      const dateMatch =
-        body.match(/※(\d{4}年\d+月\d+日)時点/);
-
-      // 利用可能ポイント
-      const availableMatch =
-        body.match(/ご利用可能ポイント[\s\S]*?([\d,]+)pt/);
-
-      // 期間限定ポイント
-      const limitedMatch =
-        body.match(/dポイント\(期間･用途限定\)[\s\S]*?([\d,]+)pt/);
-
-      // 今月期限ポイント
-      const expireMatch =
-        body.match(/今月期限のポイント（\*）[\s\S]*?([\d,]+)pt/);
-
-      // ランク判定ポイント
-      const rankMatch =
-        body.match(/ランク判定ポイント[\s\S]*?([\d,]+)pt/);
-
-      const baseDate =
-        dateMatch
-          ? parseJapaneseDate(dateMatch[1])
-          : '';
-
-      const availablePoints =
-        availableMatch
-          ? Number(availableMatch[1].replace(/,/g, ''))
-          : '';
-
-      const limitedPoints =
-        limitedMatch
-          ? Number(limitedMatch[1].replace(/,/g, ''))
-          : '';
-
-      const expirePoints =
-        expireMatch
-          ? Number(expireMatch[1].replace(/,/g, ''))
-          : '';
-
-      const rankPoints =
-        rankMatch
-          ? Number(rankMatch[1].replace(/,/g, ''))
-          : '';
-
-      sheet.appendRow([
-        messageId,
-        baseDate,
-        availablePoints,
-        limitedPoints,
-        expirePoints,
-        rankPoints,
-        new Date()
-      ]);
-
-      existingSet.add(messageId);
-    });
   });
 
-  sheet.getRange('B:B')
-    .setNumberFormat('yyyy-mm-dd');
-
-  sheet.getRange('C:F')
-    .setNumberFormat('#,##0');
+  sheet.getRange('B:B').setNumberFormat('yyyy-mm-dd');
+  sheet.getRange('C:F').setNumberFormat('#,##0');
 }
 
 function importAnaMileageMails() {
@@ -858,47 +675,19 @@ function importAnaMileageMails() {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  let sheet = ss.getSheetByName(sheetName);
+  const sheet = getOrCreateSheet(ss, sheetName, [
+    'messageId',
+    'アカウント',
+    '基準日',
+    'マイル',
+    'プレミアムポイント',
+    'ANA SKY コイン',
+    '取得日時'
+  ]);
 
-  if (!sheet) {
+  const existingSet = getExistingMessageIdSet(sheet);
 
-    sheet = ss.insertSheet(sheetName);
-
-    sheet.appendRow([
-      'messageId',
-      'アカウント',
-      '基準日',
-      'マイル',
-      'プレミアムポイント',
-      'ANA SKY コイン',
-      '取得日時'
-    ]);
-  }
-
-  let existingIds = [];
-
-  if (sheet.getLastRow() > 1) {
-
-    existingIds = sheet
-      .getRange(2, 1, sheet.getLastRow() - 1, 1)
-      .getValues()
-      .flat();
-  }
-
-  const existingSet = new Set(existingIds);
-
-  const threads = GmailApp.search(query, 0, 100);
-
-  threads.forEach(thread => {
-
-    thread.getMessages().forEach(message => {
-
-      const messageId = message.getId();
-
-      // 重複防止
-      if (existingSet.has(messageId)) {
-        return;
-      }
+  forEachNewMessage(query, existingSet, (message, messageId) => {
 
       const body = message.getPlainBody();
 
@@ -965,9 +754,6 @@ function importAnaMileageMails() {
         skyCoins,
         new Date()
       ]);
-
-      existingSet.add(messageId);
-    });
   });
 
   sheet.getRange('C:C')
@@ -988,108 +774,67 @@ function importJrePointMails() {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  let sheet = ss.getSheetByName(sheetName);
+  const sheet = getOrCreateSheet(ss, sheetName, [
+    'messageId',
+    '基準日',
+    '総ポイント',
+    '通常ポイント',
+    '期間限定ポイント',
+    '取得日時'
+  ]);
 
-  if (!sheet) {
+  const existingSet = getExistingMessageIdSet(sheet);
 
-    sheet = ss.insertSheet(sheetName);
+  forEachNewMessage(query, existingSet, (message, messageId) => {
+    let body = message.getBody();
+
+    body = body
+      .replace(/<style[\s\S]*?<\/style>/gi, '')
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const totalMatch =
+      body.match(/現在の総保有ポイント\s*([\d,]+)\s*ポイント/);
+
+    const normalMatch =
+      body.match(/通常ポイント\s*([\d,]+)\s*ポイント/);
+
+    const limitedMatch =
+      body.match(/期間限定ポイント\s*([\d,]+)\s*ポイント/);
+
+    const baseDate =
+      new Date(message.getDate());
+
+    const totalPoints =
+      totalMatch
+        ? Number(totalMatch[1].replace(/,/g, ''))
+        : '';
+
+    const normalPoints =
+      normalMatch
+        ? Number(normalMatch[1].replace(/,/g, ''))
+        : '';
+
+    const limitedPoints =
+      limitedMatch
+        ? Number(limitedMatch[1].replace(/,/g, ''))
+        : '';
 
     sheet.appendRow([
-      'messageId',
-      '基準日',
-      '総ポイント',
-      '通常ポイント',
-      '期間限定ポイント',
-      '取得日時'
+      messageId,
+      baseDate,
+      totalPoints,
+      normalPoints,
+      limitedPoints,
+      new Date()
     ]);
-  }
-
-  let existingIds = [];
-
-  if (sheet.getLastRow() > 1) {
-
-    existingIds = sheet
-      .getRange(2, 1, sheet.getLastRow() - 1, 1)
-      .getValues()
-      .flat();
-  }
-
-  const existingSet = new Set(existingIds);
-
-  const threads = GmailApp.search(query, 0, 100);
-
-  threads.forEach(thread => {
-
-    thread.getMessages().forEach(message => {
-
-      const messageId = message.getId();
-
-      if (existingSet.has(messageId)) {
-        return;
-      }
-
-      // HTML本文取得
-      let body = message.getBody();
-
-      // HTMLタグ除去
-      body = body
-        .replace(/<style[\s\S]*?<\/style>/gi, '')
-        .replace(/<script[\s\S]*?<\/script>/gi, '')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/&nbsp;/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-
-      // Logger.log(body);
-
-      // 総ポイント
-      const totalMatch =
-        body.match(/現在の総保有ポイント\s*([\d,]+)\s*ポイント/);
-
-      // 通常ポイント
-      const normalMatch =
-        body.match(/通常ポイント\s*([\d,]+)\s*ポイント/);
-
-      // 期間限定ポイント
-      const limitedMatch =
-        body.match(/期間限定ポイント\s*([\d,]+)\s*ポイント/);
-
-      const baseDate =
-        new Date(message.getDate());
-
-      const totalPoints =
-        totalMatch
-          ? Number(totalMatch[1].replace(/,/g, ''))
-          : '';
-
-      const normalPoints =
-        normalMatch
-          ? Number(normalMatch[1].replace(/,/g, ''))
-          : '';
-
-      const limitedPoints =
-        limitedMatch
-          ? Number(limitedMatch[1].replace(/,/g, ''))
-          : '';
-
-      sheet.appendRow([
-        messageId,
-        baseDate,
-        totalPoints,
-        normalPoints,
-        limitedPoints,
-        new Date()
-      ]);
-
-      existingSet.add(messageId);
-    });
   });
 
-  sheet.getRange('B:B')
-    .setNumberFormat('yyyy-mm-dd');
-
-  sheet.getRange('C:E')
-    .setNumberFormat('#,##0');
+  sheet.getRange('B:B').setNumberFormat('yyyy-mm-dd');
+  sheet.getRange('C:E').setNumberFormat('#,##0');
 }
 
 
@@ -1102,45 +847,18 @@ function importAAdvantageMails() {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  let sheet = ss.getSheetByName(sheetName);
+  const sheet = getOrCreateSheet(ss, sheetName, [
+    'messageId',
+    '基準日',
+    '会員番号',
+    'Award Miles',
+    'Loyalty Points',
+    '取得日時'
+  ]);
 
-  if (!sheet) {
+  const existingSet = getExistingMessageIdSet(sheet);
 
-    sheet = ss.insertSheet(sheetName);
-
-    sheet.appendRow([
-      'messageId',
-      '基準日',
-      '会員番号',
-      'Award Miles',
-      'Loyalty Points',
-      '取得日時'
-    ]);
-  }
-
-  let existingIds = [];
-
-  if (sheet.getLastRow() > 1) {
-
-    existingIds = sheet
-      .getRange(2, 1, sheet.getLastRow() - 1, 1)
-      .getValues()
-      .flat();
-  }
-
-  const existingSet = new Set(existingIds);
-
-  const threads = GmailApp.search(query, 0, 100);
-
-  threads.forEach(thread => {
-
-    thread.getMessages().forEach(message => {
-
-      const messageId = message.getId();
-
-      if (existingSet.has(messageId)) {
-        return;
-      }
+  forEachNewMessage(query, existingSet, (message, messageId) => {
 
       // HTMLメール対応
       let body = message.getBody();
@@ -1200,9 +918,6 @@ function importAAdvantageMails() {
         loyaltyPoints,
         new Date()
       ]);
-
-      existingSet.add(messageId);
-    });
   });
 
   sheet.getRange('B:B')
@@ -1222,45 +937,18 @@ function importDeltaSkyMilesMails() {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  let sheet = ss.getSheetByName(sheetName);
+  const sheet = getOrCreateSheet(ss, sheetName, [
+    'messageId',
+    '基準日',
+    '会員番号',
+    'SkyMiles',
+    'MQDs',
+    '取得日時'
+  ]);
 
-  if (!sheet) {
+  const existingSet = getExistingMessageIdSet(sheet);
 
-    sheet = ss.insertSheet(sheetName);
-
-    sheet.appendRow([
-      'messageId',
-      '基準日',
-      '会員番号',
-      'SkyMiles',
-      'MQDs',
-      '取得日時'
-    ]);
-  }
-
-  let existingIds = [];
-
-  if (sheet.getLastRow() > 1) {
-
-    existingIds = sheet
-      .getRange(2, 1, sheet.getLastRow() - 1, 1)
-      .getValues()
-      .flat();
-  }
-
-  const existingSet = new Set(existingIds);
-
-  const threads = GmailApp.search(query, 0, 100);
-
-  threads.forEach(thread => {
-
-    thread.getMessages().forEach(message => {
-
-      const messageId = message.getId();
-
-      if (existingSet.has(messageId)) {
-        return;
-      }
+  forEachNewMessage(query, existingSet, (message, messageId) => {
 
       // HTMLメール対応
       let body = message.getBody();
@@ -1329,10 +1017,7 @@ function importDeltaSkyMilesMails() {
         mqds,
         new Date()
       ]);
-
-      existingSet.add(messageId);
     });
-  });
 
   sheet.getRange('B:B')
     .setNumberFormat('yyyy-mm-dd');
@@ -1351,46 +1036,19 @@ function importUnitedMileagePlusMails() {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  let sheet = ss.getSheetByName(sheetName);
+  const sheet = getOrCreateSheet(ss, sheetName, [
+    'messageId',
+    '基準日',
+    '会員番号',
+    'Mileage Balance',
+    'Lifetime Miles',
+    'ステータス',
+    '取得日時'
+  ]);
 
-  if (!sheet) {
+  const existingSet = getExistingMessageIdSet(sheet);
 
-    sheet = ss.insertSheet(sheetName);
-
-    sheet.appendRow([
-      'messageId',
-      '基準日',
-      '会員番号',
-      'Mileage Balance',
-      'Lifetime Miles',
-      'ステータス',
-      '取得日時'
-    ]);
-  }
-
-  let existingIds = [];
-
-  if (sheet.getLastRow() > 1) {
-
-    existingIds = sheet
-      .getRange(2, 1, sheet.getLastRow() - 1, 1)
-      .getValues()
-      .flat();
-  }
-
-  const existingSet = new Set(existingIds);
-
-  const threads = GmailApp.search(query, 0, 100);
-
-  threads.forEach(thread => {
-
-    thread.getMessages().forEach(message => {
-
-      const messageId = message.getId();
-
-      if (existingSet.has(messageId)) {
-        return;
-      }
+  forEachNewMessage(query, existingSet, (message, messageId) => {
 
       // HTMLメール取得
       let body = message.getBody();
@@ -1460,10 +1118,7 @@ function importUnitedMileagePlusMails() {
         status,
         new Date()
       ]);
-
-      existingSet.add(messageId);
     });
-  });
 
   sheet.getRange('B:B')
     .setNumberFormat('yyyy-mm-dd');
@@ -1482,46 +1137,19 @@ function importHyattPointsMails() {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  let sheet = ss.getSheetByName(sheetName);
+  const sheet = getOrCreateSheet(ss, sheetName, [
+    'messageId',
+    '基準日',
+    'Current Points',
+    'Lifetime Base Points',
+    'Base Points YTD',
+    'Qualifying Nights',
+    '取得日時'
+  ]);
 
-  if (!sheet) {
+  const existingSet = getExistingMessageIdSet(sheet);
 
-    sheet = ss.insertSheet(sheetName);
-
-    sheet.appendRow([
-      'messageId',
-      '基準日',
-      'Current Points',
-      'Lifetime Base Points',
-      'Base Points YTD',
-      'Qualifying Nights',
-      '取得日時'
-    ]);
-  }
-
-  let existingIds = [];
-
-  if (sheet.getLastRow() > 1) {
-
-    existingIds = sheet
-      .getRange(2, 1, sheet.getLastRow() - 1, 1)
-      .getValues()
-      .flat();
-  }
-
-  const existingSet = new Set(existingIds);
-
-  const threads = GmailApp.search(query, 0, 100);
-
-  threads.forEach(thread => {
-
-    thread.getMessages().forEach(message => {
-
-      const messageId = message.getId();
-
-      if (existingSet.has(messageId)) {
-        return;
-      }
+  forEachNewMessage(query, existingSet, (message, messageId) => {
 
       const body = message.getPlainBody();
 
@@ -1597,10 +1225,7 @@ function importHyattPointsMails() {
         qualifyingNights,
         new Date()
       ]);
-
-      existingSet.add(messageId);
     });
-  });
 
   sheet.getRange('B:B')
     .setNumberFormat('yyyy-mm-dd');
@@ -1619,49 +1244,22 @@ function importConserviceBills() {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  let sheet = ss.getSheetByName(sheetName);
+  const sheet = getOrCreateSheet(ss, sheetName, [
+    'messageId',
+    '請求期限',
+    '口座末尾',
+    'Water Base Charge',
+    'Sewer Base',
+    'Trash',
+    'Service Fee',
+    'Water 2',
+    'Current Charges',
+    '取得日時'
+  ]);
 
-  if (!sheet) {
+  const existingSet = getExistingMessageIdSet(sheet);
 
-    sheet = ss.insertSheet(sheetName);
-
-    sheet.appendRow([
-      'messageId',
-      '請求期限',
-      '口座末尾',
-      'Water Base Charge',
-      'Sewer Base',
-      'Trash',
-      'Service Fee',
-      'Water 2',
-      'Current Charges',
-      '取得日時'
-    ]);
-  }
-
-  let existingIds = [];
-
-  if (sheet.getLastRow() > 1) {
-
-    existingIds = sheet
-      .getRange(2, 1, sheet.getLastRow() - 1, 1)
-      .getValues()
-      .flat();
-  }
-
-  const existingSet = new Set(existingIds);
-
-  const threads = GmailApp.search(query, 0, 100);
-
-  threads.forEach(thread => {
-
-    thread.getMessages().forEach(message => {
-
-      const messageId = message.getId();
-
-      if (existingSet.has(messageId)) {
-        return;
-      }
+  forEachNewMessage(query, existingSet, (message, messageId) => {
 
       const body = message.getPlainBody();
 
@@ -1759,36 +1357,13 @@ function importConserviceBills() {
         total,
         new Date()
       ]);
-
-      existingSet.add(messageId);
     });
-  });
 
   sheet.getRange('B:B')
     .setNumberFormat('yyyy-mm-dd');
 
   sheet.getRange('D:I')
     .setNumberFormat('$#,##0.00');
-}
-
-
-/**
- * 04/01/2025 → Date型
- */
-function parseUsDate(text) {
-
-  const match =
-    text.match(/(\d+)\/(\d+)\/(\d+)/);
-
-  if (!match) {
-    return null;
-  }
-
-  const month = Number(match[1]) - 1;
-  const day = Number(match[2]);
-  const year = Number(match[3]);
-
-  return new Date(year, month, day);
 }
 
 function importSnoPudBills() {
@@ -1800,44 +1375,17 @@ function importSnoPudBills() {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  let sheet = ss.getSheetByName(sheetName);
+  const sheet = getOrCreateSheet(ss, sheetName, [
+    'messageId',
+    'accountNumber',
+    'dueDate',
+    'amountDue',
+    '取得日時'
+  ]);
 
-  if (!sheet) {
+  const existingSet = getExistingMessageIdSet(sheet);
 
-    sheet = ss.insertSheet(sheetName);
-
-    sheet.appendRow([
-      'messageId',
-      'accountNumber',
-      'dueDate',
-      'amountDue',
-      '取得日時'
-    ]);
-  }
-
-  let existingIds = [];
-
-  if (sheet.getLastRow() > 1) {
-
-    existingIds = sheet
-      .getRange(2, 1, sheet.getLastRow() - 1, 1)
-      .getValues()
-      .flat();
-  }
-
-  const existingSet = new Set(existingIds);
-
-  const threads = GmailApp.search(query, 0, 100);
-
-  threads.forEach(thread => {
-
-    thread.getMessages().forEach(message => {
-
-      const messageId = message.getId();
-
-      if (existingSet.has(messageId)) {
-        return;
-      }
+  forEachNewMessage(query, existingSet, (message, messageId) => {
 
       const body = message.getPlainBody();
 
@@ -1885,10 +1433,7 @@ function importSnoPudBills() {
         amount,
         new Date()
       ]);
-
-      existingSet.add(messageId);
     });
-  });
 
   sheet.getRange('C:C')
     .setNumberFormat('yyyy-mm-dd');
@@ -1994,50 +1539,23 @@ function importMonexTradeNoticeMails() {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  let sheet = ss.getSheetByName(sheetName);
+  const sheet = getOrCreateSheet(ss, sheetName, [
+    'messageId',
+    '通知日',
+    '投資信託_約定金額',
+    '投資信託_約定件数',
+    '投信つみたて_約定金額',
+    '投信つみたて_約定件数',
+    'MMF_約定金額',
+    'MMF_約定件数',
+    '債券_約定金額',
+    '債券_約定件数',
+    '取得日時'
+  ]);
 
-  if (!sheet) {
+  const existingSet = getExistingMessageIdSet(sheet);
 
-    sheet = ss.insertSheet(sheetName);
-
-    sheet.appendRow([
-      'messageId',
-      '通知日',
-      '投資信託_約定金額',
-      '投資信託_約定件数',
-      '投信つみたて_約定金額',
-      '投信つみたて_約定件数',
-      'MMF_約定金額',
-      'MMF_約定件数',
-      '債券_約定金額',
-      '債券_約定件数',
-      '取得日時'
-    ]);
-  }
-
-  let existingIds = [];
-
-  if (sheet.getLastRow() > 1) {
-
-    existingIds = sheet
-      .getRange(2, 1, sheet.getLastRow() - 1, 1)
-      .getValues()
-      .flat();
-  }
-
-  const existingSet = new Set(existingIds);
-
-  const threads = GmailApp.search(query, 0, 100);
-
-  threads.forEach(thread => {
-
-    thread.getMessages().forEach(message => {
-
-      const messageId = message.getId();
-
-      if (existingSet.has(messageId)) {
-        return;
-      }
+  forEachNewMessage(query, existingSet, (message, messageId) => {
 
       const body = message.getPlainBody();
 
@@ -2085,10 +1603,7 @@ function importMonexTradeNoticeMails() {
         bond.count,
         new Date()
       ]);
-
-      existingSet.add(messageId);
     });
-  });
 
   sheet.getRange('B:B')
     .setNumberFormat('yyyy-mm-dd');
